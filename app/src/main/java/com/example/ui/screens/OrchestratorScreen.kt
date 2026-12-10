@@ -43,8 +43,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.EngineType
 import com.example.core.MacroBias
@@ -562,6 +565,20 @@ fun OrchestratorScreen(
                         )
                     }
                 }
+            }
+
+            // Clean borderless plain-text watermark (no borders, no boxes)
+            item {
+                Text(
+                    text = stringResource(R.string.watermark_tug777),
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 3.sp),
+                    color = EmpireGold.copy(alpha = 0.45f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .testTag("watermark_tug777")
+                )
             }
         }
     }

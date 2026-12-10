@@ -10,25 +10,73 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
- * Independent 24/7 Foreground Worker Service (dataSync).
+ * Independent 24/7 Foreground Worker Service (dataSync) with PARTIAL_WAKE_LOCK while ARMED.
  * Keeps the Hyperliquid L1 RAM loop, Regime Orchestrator, 3 Strategy Engines, Atomic Bracket,
- * and 30s Orphan Cleaner running persistently even when the UI is closed or backgrounded.
+ * Trailing Stop, and 30s Orphan Cleaner running persistently even when the screen locks.
  */
 class TradingEngineService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        wakeLock = pm?.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "ApexFlow::HyperliquidL1WorkerLock"
+        )?.apply {
+            setReferenceCounted(false)
+        }
+        observeArmedWakeLock()
+    }
+
+    private fun observeArmedWakeLock() {
+        val runtime = TradingEngineRuntime.getInstance(applicationContext)
+        serviceScope.launch {
+            runtime.uiState
+                .map { it.config.autoExecute && !it.config.killSwitchActive }
+                .distinctUntilChanged()
+                .collect { armed ->
+                    syncWakeLock(armed)
+                }
+        }
+    }
+
+    @Synchronized
+    private fun syncWakeLock(armed: Boolean) {
+        val lock = wakeLock ?: return
+        try {
+            if (armed) {
+                if (!lock.isHeld) {
+                    lock.acquire()
+                }
+            } else if (lock.isHeld) {
+                lock.release()
+            }
+        } catch (_: Exception) {
+            // Safeguard against OEM wake lock quirks
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            syncWakeLock(false)
             TradingEngineRuntime.getInstance(applicationContext).setForegroundWorkerFlag(false)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -46,11 +94,16 @@ class TradingEngineService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        TradingEngineRuntime.getInstance(applicationContext).ensureStarted(fromForegroundWorker = true)
+        val runtime = TradingEngineRuntime.getInstance(applicationContext)
+        runtime.ensureStarted(fromForegroundWorker = true)
+        val cfg = runtime.uiState.value.config
+        syncWakeLock(cfg.autoExecute && !cfg.killSwitchActive)
         return START_STICKY
     }
 
     override fun onDestroy() {
+        syncWakeLock(false)
+        serviceScope.cancel()
         TradingEngineRuntime.getInstance(applicationContext).setForegroundWorkerFlag(false)
         super.onDestroy()
     }

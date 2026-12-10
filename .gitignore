@@ -15,5 +15,11 @@
 .cxx
 local.properties
 .env
+.env.local
+.env.*.local
+*.keystore
+*.jks
 debug.keystore
+app/build/
+build/
 .android-preview/
