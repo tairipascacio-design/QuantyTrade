@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">ApexFlow</string>
+    <string name="nav_orchestrator">El Imperio</string>
+    <string name="nav_engines">Motores</string>
+    <string name="nav_execution">Ejecución</string>
+    <string name="nav_config">Bóveda L1</string>
+    <string name="empire_tagline">THE WORLD IS YOURS • HYPERLIQUID L1 PERPS</string>
+</resources>

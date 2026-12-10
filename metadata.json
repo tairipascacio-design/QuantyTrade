@@ -1,0 +1,6 @@
+{
+  "name": "ApexFlow",
+  "description": "Motor cuantitativo multi-estrategia en tiempo real con orquestador de régimen, caza de liquidez, arbitraje de latencia y grillas dinámicas por ATR.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
