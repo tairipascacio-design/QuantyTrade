@@ -156,9 +156,14 @@ class LiquidityEngine {
             OrderSide.SHORT -> listOf(ind.vwap, ind.poc).filter { it > 0.0 && it < tp1 }.maxOrNull() ?: (entry - 3.0 * riskDist)
         }
 
+        val p90Intensity = if (snapshot.p90.isCalibrated && snapshot.p90.p90DeltaAbs > 1e-9) {
+            (abs(ind.cvd1m) / snapshot.p90.p90DeltaAbs).coerceIn(0.4, 1.5)
+        } else 0.75
+
         val proposal = OrderProposal(
             id = "LIQ-${UUID.randomUUID().toString().take(8)}",
             symbol = snapshot.symbol,
+            coin = snapshot.coin,
             engine = EngineType.LIQUIDITY,
             side = candidateSide,
             tif = OrderTif.ALO, // Strictly Post-Only (Alo)
@@ -167,8 +172,9 @@ class LiquidityEngine {
             takeProfit1 = tp1,
             takeProfit2Target = structuralTarget,
             confidence = score,
+            p90Score = p90Intensity,
             rationale = buildString {
-                append("Hyperliquid Post-Only (Alo) Barrido 20v-5m")
+                append("${snapshot.coin} Post-Only (Alo) Barrido 20v-5m")
                 if (oiCascadeDetected) append(" + OI (${"%.2f".format(ind.oiChange3mPct)}%)")
                 if (deltaAbsorptionDetected) append(" + Delta Z=${"%.2f".format(deltaZ)}")
                 if (nearWallDetected) append(" + Muro L2")

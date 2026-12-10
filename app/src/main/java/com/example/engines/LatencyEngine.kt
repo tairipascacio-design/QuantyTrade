@@ -119,10 +119,12 @@ class LatencyEngine {
         }
 
         val confidence = ((absDislocationPct / activeThresholdPct) * 0.55 + 0.30).coerceIn(0.60, 0.98)
+        val p90Intensity = (absDislocationPct / activeThresholdPct.coerceAtLeast(0.05)).coerceIn(0.5, 2.0)
 
         val proposal = OrderProposal(
             id = "IOC-${UUID.randomUUID().toString().take(8)}",
             symbol = snapshot.symbol,
+            coin = snapshot.coin,
             engine = EngineType.LATENCY,
             side = desiredSide,
             tif = OrderTif.IOC, // Aggressive IOC strictly for Latency/Impulse motor
@@ -131,8 +133,9 @@ class LatencyEngine {
             takeProfit1 = tp1,
             takeProfit2Target = oraclePx,
             confidence = confidence,
+            p90Score = p90Intensity,
             maxHoldingSeconds = MAX_HOLDING_SECONDS,
-            rationale = "Hyperliquid L1 IOC Oracle/Mid ${"%.3f".format(absDislocationPct)}% | Imb ${"%+.2f".format(imbalance)} | P90 ${"%.3f".format(activeThresholdPct)}%"
+            rationale = "${snapshot.coin} L1 IOC Oracle/Mid ${"%.3f".format(absDislocationPct)}% | Imb ${"%+.2f".format(imbalance)} | P90 ${"%.3f".format(activeThresholdPct)}%"
         )
 
         return EvaluationResult(telemetry, proposal)

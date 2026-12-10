@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -38,20 +41,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.ActivePosition
 import com.example.core.EngineType
 import com.example.core.MacroBias
+import com.example.core.MarketRegime
+import com.example.core.OrderSide
+import com.example.core.RadarTokenSnapshot
 import com.example.core.TradingSymbol
+import com.example.risk.CapitalAllocator
 import com.example.ui.components.ArtDecoDivider
 import com.example.ui.components.CapitalAllocationBar
 import com.example.ui.components.HyperliquidStatusStrip
@@ -62,6 +75,7 @@ import com.example.ui.components.TerminalCard
 import com.example.ui.components.formatPrice
 import com.example.ui.components.regimeColor
 import com.example.ui.components.regimeLabel
+import com.example.ui.theme.EmpireCursiveFontFamily
 import com.example.ui.theme.EmpireGold
 import com.example.ui.theme.EmpireGoldBright
 import com.example.ui.theme.EmpireGoldDim
@@ -84,6 +98,7 @@ import kotlin.math.abs
 fun OrchestratorScreen(
     state: TradingUiState,
     onSelectSymbol: (TradingSymbol) -> Unit,
+    onFocusCoin: (String) -> Unit,
     onToggleAutoExecute: () -> Unit,
     onTriggerKillSwitch: () -> Unit,
     onResetCircuitBreaker: () -> Unit,
@@ -108,28 +123,28 @@ fun OrchestratorScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Scarface Miami 1983 Art Deco Empire Hero Header
+            // Scarface Miami 1983 Art Deco Hero Header — THE WORLD IS YOURS
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(148.dp)
+                        .heightIn(min = 162.dp)
                         .clip(heroShape)
                         .border(1.2.dp, GoldBorderBright, heroShape)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_empire_banner_1796871789447),
-                        contentDescription = "El Imperio de Tony Art Deco Banner",
+                        contentDescription = "The World Is Yours Art Deco Banner",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.matchParentSize()
                     )
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .matchParentSize()
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        ObsidianBg.copy(alpha = 0.50f),
+                                        ObsidianBg.copy(alpha = 0.48f),
                                         ObsidianBg.copy(alpha = 0.88f)
                                     )
                                 )
@@ -137,28 +152,46 @@ fun OrchestratorScreen(
                     )
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        // Full-width gleaming cursive title filling the top frame
+                        Text(
+                            text = "THE WORLD IS YOURS",
+                            style = TextStyle(
+                                fontFamily = EmpireCursiveFontFamily,
+                                fontStyle = FontStyle.Italic,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 31.sp,
+                                lineHeight = 36.sp,
+                                letterSpacing = 1.2.sp,
+                                shadow = Shadow(
+                                    color = EmpireGold.copy(alpha = 0.65f),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 14f
+                                )
+                            ),
+                            color = EmpireGoldBright,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("hero_title_the_world_is_yours")
+                        )
+
+                        // Slightly more compact Pause/Armed + On/Off controls directly below THE WORLD IS YOURS
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "EL IMPERIO DE TONY",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = EmpireGoldBright,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "THE WORLD IS YOURS • ${state.walletStatus.networkLabel}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
-                                )
-                            }
+                            Text(
+                                text = state.walletStatus.networkLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -166,40 +199,41 @@ fun OrchestratorScreen(
                                 Button(
                                     onClick = onToggleAutoExecute,
                                     modifier = Modifier
-                                        .height(48.dp)
+                                        .height(40.dp)
                                         .testTag("arm_engine_button"),
-                                    shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp),
+                                    shape = CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (state.config.autoExecute) EmpireGold else ObsidianSurfaceBright,
                                         contentColor = if (state.config.autoExecute) ObsidianBg else TextPrimary
                                     ),
-                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (state.config.autoExecute) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                         contentDescription = if (state.config.autoExecute) "Pausar motor" else "Armar motor",
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = if (state.config.autoExecute) "ARMADO" else "PAUSA",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                                 IconButton(
                                     onClick = onTriggerKillSwitch,
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp))
+                                        .size(40.dp)
+                                        .clip(CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp))
                                         .background(SignalCrimson.copy(alpha = 0.22f))
-                                        .border(1.dp, SignalCrimson, CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp))
+                                        .border(1.dp, SignalCrimson, CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp))
                                         .testTag("kill_switch_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.PowerSettingsNew,
                                         contentDescription = "Parada total de emergencia",
-                                        tint = SignalCrimson
+                                        tint = SignalCrimson,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -298,6 +332,15 @@ fun OrchestratorScreen(
                 }
             }
 
+            // Live Global Multi-Token Radar (Top 10 Hyperliquid L1 + Active Triggers)
+            item {
+                GlobalUniverseRadarCard(
+                    state = state,
+                    focusedCoin = state.market.coin,
+                    onFocusCoin = onFocusCoin
+                )
+            }
+
             // Live Price + Oracle vs L2 Mid Dislocation + Sparkline Chart
             item {
                 TerminalCard(borderColor = GoldBorderBright.copy(alpha = 0.7f)) {
@@ -308,7 +351,7 @@ fun OrchestratorScreen(
                     ) {
                         Column {
                             Text(
-                                text = "${state.market.symbol.display} • HYPERLIQUID L1",
+                                text = "${state.market.coin}-PERP • HYPERLIQUID L1",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EmpireGold
                             )
@@ -632,4 +675,257 @@ private fun EngineStatusPill(
             fontWeight = FontWeight.Bold
         )
     }
+}
+
+@Composable
+private fun GlobalUniverseRadarCard(
+    state: TradingUiState,
+    focusedCoin: String,
+    onFocusCoin: (String) -> Unit
+) {
+    val radar = state.radar
+    val activePositions = state.positions
+    val slotsColor = if (activePositions.size >= CapitalAllocator.MAX_SIMULTANEOUS_POSITIONS) SignalCrimson else SignalEmerald
+
+    TerminalCard(
+        borderColor = GoldBorderBright.copy(alpha = 0.75f),
+        modifier = Modifier.testTag("global_radar_card")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Radar,
+                    contentDescription = "Radar global multi-token Hyperliquid L1",
+                    tint = EmpireGoldBright,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "RADAR GLOBAL L1 (TOP 10)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = EmpireGoldBright,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = "CUPOS ${activePositions.size}/${CapitalAllocator.MAX_SIMULTANEOUS_POSITIONS}",
+                style = MaterialTheme.typography.labelMedium,
+                color = slotsColor,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Universo: ${radar.totalUniverseCount} pares • Líquidos (≥$5M Vol / ≥$1M OI): ${radar.liquidPairsCount} • WS Embudo: ${radar.subscribedCoins.size}",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary
+        )
+
+        // Open Positions Trigger Strip: explicitly displays which token + engine triggered every open position
+        if (activePositions.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "DISPAROS ACTIVOS EN CARTERA (MÁX 1 / TOKEN)",
+                style = MaterialTheme.typography.labelSmall,
+                color = EmpireGold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                activePositions.forEach { pos ->
+                    OpenPositionTriggerRow(pos = pos, onClick = { onFocusCoin(pos.coin) })
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        if (radar.top10Tokens.isEmpty()) {
+            Text(
+                text = "Escaneando universo perpetuo de Hyperliquid L1 cada 5s (metaAndAssetCtxs)...",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                radar.top10Tokens.forEachIndexed { index, token ->
+                    RadarTokenRow(
+                        rank = index + 1,
+                        token = token,
+                        isFocused = token.coin.equals(focusedCoin, ignoreCase = true),
+                        onClick = { onFocusCoin(token.coin) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenPositionTriggerRow(
+    pos: ActivePosition,
+    onClick: () -> Unit
+) {
+    val sideColor = if (pos.side == OrderSide.LONG) SignalEmerald else SignalCrimson
+    val pnlColor = if (pos.unrealizedPnlUsd >= 0.0) SignalEmerald else SignalCrimson
+    val shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(sideColor.copy(alpha = 0.12f))
+            .border(1.dp, sideColor.copy(alpha = 0.55f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("radar_active_pos_${pos.coin}"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "${pos.coin}-PERP • ${pos.side.label} ${pos.leverage}x (${pos.tif.wireValue})",
+                style = MaterialTheme.typography.labelMedium,
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Disparado por: ${pos.engine.label}",
+                style = MaterialTheme.typography.labelSmall,
+                color = sideColor
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "${"%+.2f".format(pos.unrealizedPnlUsd)} $",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = MonoFontFamily,
+                color = pnlColor,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "$${formatPrice(pos.currentPrice)}",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = MonoFontFamily,
+                color = TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun RadarTokenRow(
+    rank: Int,
+    token: RadarTokenSnapshot,
+    isFocused: Boolean,
+    onClick: () -> Unit
+) {
+    val rColor = regimeColor(token.regime)
+    val shortRegime = when (token.regime) {
+        MarketRegime.RANGE -> "RANGO"
+        MarketRegime.IMPULSE -> "IMPULSO"
+        MarketRegime.CHAOS -> "CAOS"
+        MarketRegime.TRANSITION -> "TRANS"
+    }
+    val shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+    val borderColor = when {
+        token.hasOpenPosition -> SignalEmerald.copy(alpha = 0.75f)
+        isFocused -> EmpireGoldBright
+        else -> HairlineBorder
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (isFocused) EmpireGoldDim.copy(alpha = 0.45f) else ObsidianSurfaceBright.copy(alpha = 0.35f))
+            .border(1.dp, borderColor, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("radar_token_${token.coin}"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1.35f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "#$rank ${token.coin}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isFocused) EmpireGoldBright else TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                if (token.isSubscribedWs) {
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(SignalCyan)
+                    )
+                }
+                if (token.hasOpenPosition && token.activePositionSide != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    val pColor = if (token.activePositionSide == OrderSide.LONG) SignalEmerald else SignalCrimson
+                    Text(
+                        text = token.activePositionSide.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = pColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Text(
+                text = "Vol ${formatCompactUsd(token.dayVolumeUsd)} • OI ${formatCompactUsd(token.openInterestUsd)} (${"%+.1f".format(token.oiChangePct)}%)",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(0.9f),
+            horizontalAlignment = Alignment.End
+        ) {
+            Text(
+                text = "$${formatPrice(token.markPx)}",
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = MonoFontFamily,
+                color = TextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Fund ${"%+.3f".format(token.fundingHourlyPct)}%",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = MonoFontFamily,
+                color = if (abs(token.fundingHourlyPct) >= 0.04) EmpireGoldBright else TextSecondary
+            )
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Box(
+            modifier = Modifier
+                .clip(CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp))
+                .background(rColor.copy(alpha = 0.16f))
+                .border(1.dp, rColor.copy(alpha = 0.6f), CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp))
+                .padding(horizontal = 7.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = shortRegime,
+                style = MaterialTheme.typography.labelSmall,
+                color = rColor,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+private fun formatCompactUsd(value: Double): String = when {
+    value >= 1_000_000_000.0 -> "$${"%.1f".format(value / 1_000_000_000.0)}B"
+    value >= 1_000_000.0 -> "$${"%.1f".format(value / 1_000_000.0)}M"
+    value >= 1_000.0 -> "$${"%.0f".format(value / 1_000.0)}K"
+    else -> "$${"%.0f".format(value)}"
 }

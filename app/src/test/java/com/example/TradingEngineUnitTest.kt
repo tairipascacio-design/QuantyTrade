@@ -17,6 +17,7 @@ import com.example.core.RegimeOrchestrator
 import com.example.core.StateBuffer
 import com.example.core.StreamHealth
 import com.example.core.TradingSymbol
+import com.example.core.UniverseRadarScanner
 import com.example.execution.OrderRouter
 import com.example.hyperliquid.HyperliquidL1Signer
 import com.example.hyperliquid.Keccak256
@@ -24,6 +25,7 @@ import com.example.hyperliquid.MsgPackEncoder
 import com.example.hyperliquid.Secp256k1Signer
 import com.example.risk.CapitalAllocator
 import com.example.risk.CircuitBreaker
+import com.example.risk.MultiAssetCandidate
 import com.example.risk.SizingCalculator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -275,5 +277,127 @@ class TradingEngineUnitTest {
         assertTrue(ind.vwap > 0.0)
         assertTrue(ind.poc > 0.0)
         assertTrue(ind.ema50_1h > ind.ema200_1h)
+    }
+
+    @Test
+    fun universeRadarScanner_filtersIlliquidPairsAndRanksTop10() {
+        val scanner = UniverseRadarScanner()
+        val universe = buildList {
+            // Illiquid pairs (must be discarded: Vol < $5M or OI < $1M)
+            add(
+                HyperliquidAssetMeta(
+                    coin = "TINYVOL",
+                    assetIndex = 99,
+                    markPx = 1.0,
+                    oraclePx = 1.0,
+                    prevDayPx = 0.7,
+                    fundingHourlyPct = 0.09,
+                    openInterestUsd = 5_000_000.0,
+                    dayNotionalVolumeUsd = 4_999_999.0
+                )
+            )
+            add(
+                HyperliquidAssetMeta(
+                    coin = "TINYOI",
+                    assetIndex = 98,
+                    markPx = 1.0,
+                    oraclePx = 1.0,
+                    prevDayPx = 0.7,
+                    fundingHourlyPct = 0.09,
+                    openInterestUsd = 999_999.0,
+                    dayNotionalVolumeUsd = 50_000_000.0
+                )
+            )
+            // 12 liquid pairs with varying expansion/funding
+            for (i in 1..12) {
+                add(
+                    HyperliquidAssetMeta(
+                        coin = "TOK$i",
+                        assetIndex = i,
+                        markPx = 100.0,
+                        oraclePx = 100.0 + (i * 0.05),
+                        prevDayPx = 100.0 - i,
+                        fundingHourlyPct = i * 0.005,
+                        openInterestUsd = 10_000_000.0,
+                        dayNotionalVolumeUsd = 20_000_000.0
+                    )
+                )
+            }
+        }
+
+        val state = scanner.scanAndRank(universe, nowMs = 10_000L)
+        assertEquals(14, state.totalUniverseCount)
+        assertEquals(12, state.liquidPairsCount)
+        assertEquals(10, state.top10Tokens.size)
+        assertFalse(state.top10Tokens.any { it.coin == "TINYVOL" || it.coin == "TINYOI" })
+        // TOK12 has highest volatility expansion & funding imbalance -> must rank #1
+        assertEquals("TOK12", state.top10Tokens.first().coin)
+    }
+
+    @Test
+    fun multiAssetArbitrator_enforces4PositionCap1PerTokenAndP90ProfitFactorPriority() {
+        val allocator = CapitalAllocator()
+        val config = EngineConfig(totalEquityUsd = 20_000.0, riskPerTradePct = 1.0)
+        val pfMap = mapOf(
+            EngineType.LATENCY to 2.0,
+            EngineType.LIQUIDITY to 1.5,
+            EngineType.GRID to 1.1
+        )
+
+        fun makeCandidate(coin: String, idx: Int, engine: EngineType, conf: Double, p90: Double): MultiAssetCandidate {
+            val meta = HyperliquidAssetMeta(
+                coin = coin,
+                assetIndex = idx,
+                szDecimals = 2,
+                maxLeverage = 20,
+                precision = ExchangePrecision(0.01, 0.01)
+            )
+            return MultiAssetCandidate(
+                proposal = OrderProposal(
+                    id = "$coin-$engine",
+                    symbol = TradingSymbol.fromCoinOrDefault(coin),
+                    coin = coin,
+                    engine = engine,
+                    side = OrderSide.LONG,
+                    tif = if (engine == EngineType.LATENCY) OrderTif.IOC else OrderTif.ALO,
+                    entryPrice = 100.0,
+                    stopLoss = 99.0,
+                    takeProfit1 = 101.5,
+                    takeProfit2Target = 103.0,
+                    confidence = conf,
+                    p90Score = p90,
+                    rationale = "Test $coin"
+                ),
+                assetMeta = meta,
+                regime = MarketRegime.RANGE,
+                atrPercent1h = 0.25
+            )
+        }
+
+        // 7 candidates across 6 tokens (SUI duplicated twice) -> max 4 positions approved, max 1 on SUI, highest rank wins
+        val candidates = listOf(
+            makeCandidate("SUI", 1, EngineType.LATENCY, 0.95, 1.8),
+            makeCandidate("SUI", 1, EngineType.LIQUIDITY, 0.90, 1.5), // duplicate token -> must be blocked
+            makeCandidate("HYPE", 2, EngineType.LIQUIDITY, 0.92, 1.4),
+            makeCandidate("ARB", 3, EngineType.LIQUIDITY, 0.88, 1.3),
+            makeCandidate("SOL", 4, EngineType.LIQUIDITY, 0.85, 1.2),
+            makeCandidate("AVAX", 5, EngineType.GRID, 0.70, 0.6),      // lower rank -> cut by 4-position global cap
+            makeCandidate("LINK", 6, EngineType.GRID, 0.65, 0.5)       // lower rank -> cut by 4-position global cap
+        )
+
+        val decisions = allocator.resolveMultiAssetAllocations(
+            candidates = candidates,
+            activePositions = emptyList(),
+            config = config,
+            engineProfitFactors = pfMap,
+            nowMs = 50_000L
+        )
+
+        val approved = decisions.filter { it.approved }
+        assertEquals(4, approved.size)
+        val approvedCoins = approved.map { it.proposal.coin }.toSet()
+        assertEquals(setOf("SUI", "HYPE", "ARB", "SOL"), approvedCoins)
+        assertFalse("AVAX" in approvedCoins)
+        assertFalse("LINK" in approvedCoins)
     }
 }

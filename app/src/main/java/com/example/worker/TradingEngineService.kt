@@ -133,8 +133,8 @@ class TradingEngineService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("ApexFlow • El Imperio 24/7")
-            .setContentText("Motor Hyperliquid L1 activo en RAM (Fail-Closed & Orphan Cleaner 30s)")
+            .setContentTitle("ApexFlow • Radar Global L1 24/7")
+            .setContentText("Escáner Multi-Token Top 10 + WakeLock + Árbitro 4 cupos activos en RAM")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pendingIntent)
             .setOngoing(true)

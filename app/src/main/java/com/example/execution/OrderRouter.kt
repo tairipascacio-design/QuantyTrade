@@ -25,6 +25,7 @@ import kotlin.math.abs
 data class ClosedTradeEvent(
     val positionId: String,
     val symbol: TradingSymbol,
+    val coin: String = symbol.hyperliquidCoin,
     val engine: EngineType,
     val side: OrderSide,
     val entryPrice: Double,
@@ -65,7 +66,7 @@ class OrderRouter(
         val meta = decision.assetMeta
 
         decision.cancelConflictingGridSide?.let { cancelSide ->
-            cancelPendingGridOrders(proposal.symbol, cancelSide)
+            cancelPendingGridOrders(proposal.coin, cancelSide)
         }
 
         val entryNotional = sizing.quantity * sizing.roundedEntry
@@ -75,6 +76,7 @@ class OrderRouter(
         val position = ActivePosition(
             id = proposal.id,
             symbol = proposal.symbol,
+            coin = proposal.coin,
             assetIndex = meta.assetIndex,
             szDecimals = meta.szDecimals,
             engine = proposal.engine,
@@ -105,6 +107,7 @@ class OrderRouter(
             id = "SL-${UUID.randomUUID().toString().take(6)}",
             parentPositionId = position.id,
             symbol = proposal.symbol,
+            coin = proposal.coin,
             assetIndex = meta.assetIndex,
             engine = proposal.engine,
             side = exitSide,
@@ -118,6 +121,7 @@ class OrderRouter(
             id = "TP1-${UUID.randomUUID().toString().take(6)}",
             parentPositionId = position.id,
             symbol = proposal.symbol,
+            coin = proposal.coin,
             assetIndex = meta.assetIndex,
             engine = proposal.engine,
             side = exitSide,
@@ -132,7 +136,7 @@ class OrderRouter(
 
         val modeTag = if (hlClient?.getWalletStatus()?.apiWalletConfigured == true) "L1 FIRMA REAL" else "L1 SHADOW"
         onExecutionLog(
-            "[$modeTag] ${proposal.tif.displayLabel} ${proposal.side.label} ${proposal.symbol.hyperliquidCoin} @ ${formatPx(sizing.roundedEntry)} | ${sizing.leverage}x | SL ${formatPx(sizing.roundedStopLoss)} | TP1 ${formatPx(sizing.roundedTp1)}"
+            "[$modeTag] ${proposal.tif.displayLabel} ${proposal.side.label} ${proposal.coin} @ ${formatPx(sizing.roundedEntry)} | ${sizing.leverage}x | SL ${formatPx(sizing.roundedStopLoss)} | TP1 ${formatPx(sizing.roundedTp1)}"
         )
 
         // Dispatch live cryptographically signed Hyperliquid L1 /exchange actions if API Wallet is configured
@@ -212,7 +216,7 @@ class OrderRouter(
         var ordersList = _pendingOrders.value
 
         for (pos in currentPositions) {
-            if (pos.symbol != snapshot.symbol) {
+            if (!pos.coin.equals(snapshot.coin, ignoreCase = true)) {
                 updatedPositions.add(pos)
                 continue
             }
@@ -282,7 +286,7 @@ class OrderRouter(
                             } else ord
                         }
 
-                    onExecutionLog("TP1 (1.5R) cobrado en ${cur.symbol.hyperliquidCoin}: 50% asegurado, SL a BE ${formatPx(beStop)}")
+                    onExecutionLog("TP1 (1.5R) cobrado en ${cur.coin}: 50% asegurado, SL a BE ${formatPx(beStop)}")
                 }
             }
 
@@ -319,10 +323,10 @@ class OrderRouter(
     }
 
     @Synchronized
-    fun cancelPendingGridOrders(symbol: TradingSymbol, side: OrderSide? = null) {
+    fun cancelPendingGridOrders(coin: String, side: OrderSide? = null) {
         val toCancel = _pendingOrders.value.filter { ord ->
             ord.engine == EngineType.GRID &&
-                ord.symbol == symbol &&
+                ord.coin.equals(coin, ignoreCase = true) &&
                 !ord.reduceOnly &&
                 (side == null || ord.side == side)
         }
@@ -330,7 +334,12 @@ class OrderRouter(
 
         _pendingOrders.value = _pendingOrders.value - toCancel.toSet()
         cancelOnExchangeAsync(toCancel)
-        onExecutionLog("Canceladas ${toCancel.size} órdenes Post-Only de Grilla (${side?.label ?: "TODAS"}) en ${symbol.hyperliquidCoin}")
+        onExecutionLog("Canceladas ${toCancel.size} órdenes Post-Only de Grilla (${side?.label ?: "TODAS"}) en $coin")
+    }
+
+    @Synchronized
+    fun cancelPendingGridOrders(symbol: TradingSymbol, side: OrderSide? = null) {
+        cancelPendingGridOrders(symbol.hyperliquidCoin, side)
     }
 
     @Synchronized
@@ -394,12 +403,13 @@ class OrderRouter(
         val totalNetPnl = pos.realizedPnlUsd + remainPnl - pos.feesPaidUsd - exitFee
 
         onExecutionLog(
-            "CLOSE ${pos.symbol.hyperliquidCoin} ${pos.side.label} (${pos.engine.label}) @ ${formatPx(exitPrice)} | PnL ${"%+.2f".format(totalNetPnl)} USD | $reason"
+            "CLOSE ${pos.coin} ${pos.side.label} (${pos.engine.label}) @ ${formatPx(exitPrice)} | PnL ${"%+.2f".format(totalNetPnl)} USD | $reason"
         )
         onTradeClosed(
             ClosedTradeEvent(
                 positionId = pos.id,
                 symbol = pos.symbol,
+                coin = pos.coin,
                 engine = pos.engine,
                 side = pos.side,
                 entryPrice = pos.entryPrice,

@@ -15,6 +15,13 @@ val EmpireDisplayFontFamily = FontFamily(
     Font(R.font.cinzel, FontWeight.Bold)
 )
 
+val EmpireCursiveFontFamily = FontFamily(
+    Font(R.font.dancing_script, FontWeight.Normal),
+    Font(R.font.dancing_script, FontWeight.Medium),
+    Font(R.font.dancing_script, FontWeight.SemiBold),
+    Font(R.font.dancing_script, FontWeight.Bold)
+)
+
 val MonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
     Font(R.font.jetbrains_mono, FontWeight.Medium),

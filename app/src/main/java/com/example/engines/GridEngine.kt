@@ -138,9 +138,14 @@ class GridEngine {
                     maxOf(lvl.price, snapshot.dom.bestAsk.takeIf { it > 0.0 } ?: lvl.price)
                 }
 
+                val p90GridScore = if (snapshot.p90.p90AtrRatio > 0.0) {
+                    (snapshot.p90.p90AtrRatio / ind.atrRatio.coerceAtLeast(0.4)).coerceIn(0.5, 1.4)
+                } else 0.70
+
                 triggeredProposal = OrderProposal(
                     id = "GRD-${UUID.randomUUID().toString().take(8)}",
                     symbol = snapshot.symbol,
+                    coin = snapshot.coin,
                     engine = EngineType.GRID,
                     side = lvl.side,
                     tif = OrderTif.ALO, // Strictly Post-Only (Alo)
@@ -149,7 +154,8 @@ class GridEngine {
                     takeProfit1 = tp1,
                     takeProfit2Target = anchorMidPrice,
                     confidence = 0.78,
-                    rationale = "Hyperliquid Post-Only (Alo) Grilla N${lvl.index} (${lvl.weight}x) • Step ${"%.2f".format(stepPct)}%"
+                    p90Score = p90GridScore,
+                    rationale = "${snapshot.coin} Post-Only (Alo) Grilla N${lvl.index} (${lvl.weight}x) • Step ${"%.2f".format(stepPct)}%"
                 )
                 lvl.copy(filled = true)
             } else if (lvl.filled && abs(price - lvl.price) / price > (stepPct / 100.0) * 1.2) {

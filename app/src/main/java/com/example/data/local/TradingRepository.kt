@@ -15,7 +15,7 @@ class TradingRepository(
         dao.insertTrade(
             TradeRecordEntity(
                 positionId = event.positionId,
-                symbol = event.symbol.display,
+                symbol = "${event.coin}-PERP",
                 engine = event.engine.label,
                 side = event.side.label,
                 entryPrice = event.entryPrice,

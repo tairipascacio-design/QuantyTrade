@@ -46,7 +46,13 @@ enum class TradingSymbol(
     SOL("SOL-PERP", "SOL"),
     HYPE("HYPE-PERP", "HYPE"),
     XRP("XRP-PERP", "XRP"),
-    DOGE("DOGE-PERP", "DOGE")
+    DOGE("DOGE-PERP", "DOGE");
+
+    companion object {
+        fun fromCoinOrDefault(coin: String): TradingSymbol {
+            return entries.firstOrNull { it.hyperliquidCoin.equals(coin, ignoreCase = true) } ?: BTC
+        }
+    }
 }
 
 data class ExchangePrecision(
@@ -62,9 +68,45 @@ data class HyperliquidAssetMeta(
     val precision: ExchangePrecision = ExchangePrecision(0.1, 0.001),
     val markPx: Double = 0.0,
     val oraclePx: Double = 0.0,
+    val prevDayPx: Double = 0.0,
     val fundingHourlyPct: Double = 0.0,
     val openInterest: Double = 0.0,
+    val openInterestUsd: Double = 0.0,
     val dayNotionalVolumeUsd: Double = 0.0
+)
+
+data class RadarTokenSnapshot(
+    val coin: String,
+    val assetIndex: Int,
+    val szDecimals: Int,
+    val tickSize: Double,
+    val markPx: Double,
+    val oraclePx: Double,
+    val dayVolumeUsd: Double,
+    val openInterestUsd: Double,
+    val oiChangePct: Double,
+    val fundingHourlyPct: Double,
+    val volatilityExpansionPct: Double,
+    val radarScore: Double,
+    val p90DislocationPct: Double = 0.15,
+    val regime: MarketRegime = MarketRegime.TRANSITION,
+    val isSubscribedWs: Boolean = false,
+    val hasOpenPosition: Boolean = false,
+    val activePositionSide: OrderSide? = null,
+    val activePositionEngine: EngineType? = null
+)
+
+data class UniverseRadarState(
+    val totalUniverseCount: Int = 0,
+    val liquidPairsCount: Int = 0,
+    val top10Tokens: List<RadarTokenSnapshot> = emptyList(),
+    val subscribedCoins: Set<String> = emptySet(),
+    val lastScanMs: Long = 0L,
+    val engineProfitFactors: Map<EngineType, Double> = mapOf(
+        EngineType.LIQUIDITY to 1.35,
+        EngineType.LATENCY to 1.45,
+        EngineType.GRID to 1.25
+    )
 )
 
 data class HyperliquidWalletStatus(
@@ -184,7 +226,8 @@ data class StreamHealth(
 
 data class MarketSnapshot(
     val symbol: TradingSymbol = TradingSymbol.BTC,
-    val assetMeta: HyperliquidAssetMeta = HyperliquidAssetMeta(coin = "BTC"),
+    val coin: String = symbol.hyperliquidCoin,
+    val assetMeta: HyperliquidAssetMeta = HyperliquidAssetMeta(coin = coin),
     val markPrice: Double = 0.0,
     val oraclePrice: Double = 0.0,
     val midPrice: Double = 0.0,
@@ -215,6 +258,7 @@ data class RegimeDecision(
 data class OrderProposal(
     val id: String,
     val symbol: TradingSymbol,
+    val coin: String = symbol.hyperliquidCoin,
     val engine: EngineType,
     val side: OrderSide,
     val tif: OrderTif,
@@ -224,6 +268,7 @@ data class OrderProposal(
     val takeProfit2Target: Double?,
     val confidence: Double,
     val rationale: String,
+    val p90Score: Double = 0.5,
     val maxHoldingSeconds: Int? = null,
     val createdAtMs: Long = System.currentTimeMillis()
 )
@@ -274,6 +319,7 @@ data class LatencyTelemetry(
 data class ActivePosition(
     val id: String,
     val symbol: TradingSymbol,
+    val coin: String = symbol.hyperliquidCoin,
     val assetIndex: Int,
     val szDecimals: Int,
     val engine: EngineType,
@@ -304,6 +350,7 @@ data class PendingOrder(
     val id: String,
     val parentPositionId: String?,
     val symbol: TradingSymbol,
+    val coin: String = symbol.hyperliquidCoin,
     val assetIndex: Int,
     val engine: EngineType,
     val side: OrderSide,

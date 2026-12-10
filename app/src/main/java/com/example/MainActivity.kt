@@ -246,6 +246,7 @@ private fun TerminalNavHost(
             OrchestratorScreen(
                 state = uiState,
                 onSelectSymbol = viewModel::selectSymbol,
+                onFocusCoin = viewModel::focusCoin,
                 onToggleAutoExecute = viewModel::toggleAutoExecute,
                 onTriggerKillSwitch = viewModel::triggerKillSwitch,
                 onResetCircuitBreaker = viewModel::resetCircuitBreaker

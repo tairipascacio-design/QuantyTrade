@@ -82,54 +82,72 @@ class HyperliquidClient(
     }
 
     /**
-     * Dynamically fetches Hyperliquid Perps universe metadata (assetIndex, szDecimals, maxLeverage, markPx, oraclePx, funding, OI).
+     * Dynamically fetches the ENTIRE Hyperliquid L1 Perps universe via POST /info {"type":"metaAndAssetCtxs"}.
+     * Returns assetIndex, szDecimals, tickSize, maxLeverage, markPx, oraclePx, prevDayPx, funding, OI (USD), and 24h volume.
      * Prohibits hardcoded decimals.
      */
-    fun fetchAssetMetaAndCtx(coin: String): HyperliquidAssetMeta? {
+    fun fetchAllPerpAssetsMetaAndCtxs(): List<HyperliquidAssetMeta> {
         return try {
             val req = Request.Builder()
                 .url("${baseUrl()}/info")
                 .post("""{"type":"metaAndAssetCtxs"}""".toRequestBody(jsonMedia))
                 .build()
             httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return null
+                if (!resp.isSuccessful) return emptyList()
                 val arr = JSONArray(resp.body?.string() ?: "[]")
-                if (arr.length() < 2) return null
+                if (arr.length() < 2) return emptyList()
                 val universe = arr.getJSONObject(0).getJSONArray("universe")
                 val ctxs = arr.getJSONArray(1)
-                for (i in 0 until universe.length()) {
+                val count = minOf(universe.length(), ctxs.length())
+                val out = ArrayList<HyperliquidAssetMeta>(count)
+                for (i in 0 until count) {
                     val asset = universe.getJSONObject(i)
-                    if (asset.optString("name").equals(coin, ignoreCase = true) && i < ctxs.length()) {
-                        val szDecimals = asset.optInt("szDecimals", 3)
-                        val maxLev = asset.optInt("maxLeverage", 20)
-                        val ctx = ctxs.getJSONObject(i)
-                        val markPx = ctx.optString("markPx", "0").toDoubleOrNull() ?: 0.0
-                        val oraclePx = ctx.optString("oraclePx", "0").toDoubleOrNull() ?: markPx
-                        val fundingHourly = (ctx.optString("funding", "0").toDoubleOrNull() ?: 0.0) * 100.0
-                        val oi = ctx.optString("openInterest", "0").toDoubleOrNull() ?: 0.0
-                        val dayNtlVlm = ctx.optString("dayNtlVlm", "0").toDoubleOrNull() ?: 0.0
-                        val tickSize = HyperliquidL1Signer.computeDynamicTickSize(markPx, szDecimals)
-                        val stepSize = 10.0.pow(-szDecimals.toDouble())
-                        return HyperliquidAssetMeta(
-                            coin = coin,
+                    if (asset.optBoolean("isDelisted", false)) continue
+                    val name = asset.optString("name").trim()
+                    if (name.isEmpty()) continue
+                    val szDecimals = asset.optInt("szDecimals", 3)
+                    val maxLev = asset.optInt("maxLeverage", 20)
+                    val ctx = ctxs.getJSONObject(i)
+                    val markPx = ctx.optString("markPx", "0").toDoubleOrNull() ?: 0.0
+                    val oraclePx = ctx.optString("oraclePx", "0").toDoubleOrNull() ?: markPx
+                    val prevDayPx = ctx.optString("prevDayPx", "0").toDoubleOrNull() ?: markPx
+                    val fundingHourly = (ctx.optString("funding", "0").toDoubleOrNull() ?: 0.0) * 100.0
+                    val oi = ctx.optString("openInterest", "0").toDoubleOrNull() ?: 0.0
+                    val refPx = if (markPx > 0.0) markPx else oraclePx
+                    val oiUsd = oi * refPx
+                    val dayNtlVlm = ctx.optString("dayNtlVlm", "0").toDoubleOrNull() ?: 0.0
+                    val tickSize = HyperliquidL1Signer.computeDynamicTickSize(refPx, szDecimals)
+                    val stepSize = 10.0.pow(-szDecimals.toDouble())
+                    out.add(
+                        HyperliquidAssetMeta(
+                            coin = name,
                             assetIndex = i,
                             szDecimals = szDecimals,
                             maxLeverage = maxLev,
                             precision = ExchangePrecision(tickSize = tickSize, stepSize = stepSize),
                             markPx = markPx,
                             oraclePx = oraclePx,
+                            prevDayPx = prevDayPx,
                             fundingHourlyPct = fundingHourly,
                             openInterest = oi,
+                            openInterestUsd = oiUsd,
                             dayNotionalVolumeUsd = dayNtlVlm
                         )
-                    }
+                    )
                 }
-                null
+                out
             }
         } catch (e: Exception) {
-            Log.w(TAG, "metaAndAssetCtxs error: ${e.message}")
-            null
+            Log.w(TAG, "fetchAllPerpAssetsMetaAndCtxs error: ${e.message}")
+            emptyList()
         }
+    }
+
+    /**
+     * Dynamically fetches a single Hyperliquid Perp asset metadata & context.
+     */
+    fun fetchAssetMetaAndCtx(coin: String): HyperliquidAssetMeta? {
+        return fetchAllPerpAssetsMetaAndCtxs().firstOrNull { it.coin.equals(coin, ignoreCase = true) }
     }
 
     /**

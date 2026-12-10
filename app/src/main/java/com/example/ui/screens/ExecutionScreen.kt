@@ -170,7 +170,7 @@ fun ExecutionScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "DISPARO TÁCTICO L1 (${state.market.symbol.hyperliquidCoin})",
+                            text = "DISPARO TÁCTICO L1 (${state.market.coin})",
                             style = MaterialTheme.typography.labelMedium,
                             color = EmpireGoldBright,
                             fontWeight = FontWeight.Bold
@@ -461,7 +461,7 @@ private fun ActivePositionCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "${pos.symbol.display} • ${pos.engine.label}",
+                        text = "${pos.coin}-PERP • ${pos.engine.label}",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary
                     )

@@ -38,6 +38,7 @@ class TradingViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectSymbol(symbol: TradingSymbol) = runtime.selectSymbol(symbol)
+    fun focusCoin(coin: String) = runtime.focusCoin(coin)
     fun setMainnet(mainnet: Boolean) = runtime.setMainnet(mainnet)
     fun toggleAutoExecute() = runtime.toggleAutoExecute()
     fun triggerKillSwitch() = runtime.triggerKillSwitch()
